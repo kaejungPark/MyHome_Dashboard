@@ -176,4 +176,34 @@ public interface ExpenseMapper {
     );
 
 
+    /**
+     * 로그인한 사용자의 선택 월 지출을 조회한다.
+     * 월 시작일 이상, 다음 달 시작일 미만의 범위로 검색한다.
+     * 같은 날짜의 항목은 ID 내림차순으로 정렬한다.
+     */
+    @Select("""
+    SELECT
+        e.ID AS id,
+        e.CATEGORY_ID AS categoryId,
+        c.NAME AS categoryName,
+        e.AMOUNT AS amount,
+        e.EXPENSE_DATE AS expenseDate,
+        e.EXPENSE_TYPE AS expenseType,
+        e.PAYMENT_METHOD AS paymentMethod,
+        e.TITLE AS title,
+        e.MEMO AS memo
+    FROM dbo.EXPENSE e
+    INNER JOIN dbo.EXPENSE_CATEGORY c
+        ON c.ID = e.CATEGORY_ID
+    WHERE e.USER_ID = #{userId}
+      AND e.EXPENSE_DATE >= #{monthStart,jdbcType=DATE}
+      AND e.EXPENSE_DATE < #{nextMonthStart,jdbcType=DATE}
+    ORDER BY e.EXPENSE_DATE DESC, e.ID DESC
+    """)
+    List<ExpenseResponse> findMonthly(
+            @Param("userId") Long userId,
+            @Param("monthStart") java.time.LocalDate monthStart,
+            @Param("nextMonthStart") java.time.LocalDate nextMonthStart
+    );
 }
+

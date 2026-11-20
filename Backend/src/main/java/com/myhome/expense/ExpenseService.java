@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.myhome.common.validation.PageValidator;
 import com.myhome.common.util.PageUtils;
+import com.myhome.common.validation.MonthValidator;
+import java.time.LocalDate;
 
 /**
  * 로그인한 사용자의 생활비 조회·등록·수정·삭제를 담당한다.
@@ -182,5 +184,19 @@ public class ExpenseService {
                             + "고정 지출 화면에서 납부를 취소해 주세요."
             );
         }
+    }
+
+    /**
+     * 조회 월을 검증하고 로그인한 사용자의 월별 지출을 반환한다.
+     * 기존 공통 MonthValidator로 YYYY-MM 형식과 연도 범위를 검사한다.
+     */
+    @Transactional(readOnly = true)
+    public List<ExpenseResponse> getMonthlyExpenses(Long userId, String month) {
+        // 검증된 월의 첫날과 다음 달 첫날을 계산한다.
+        LocalDate monthStart = MonthValidator.parseMonth(month).atDay(1);
+        LocalDate nextMonthStart = monthStart.plusMonths(1);
+
+        // 사용자 ID를 함께 전달해 본인 지출만 조회한다.
+        return expenseMapper.findMonthly(userId, monthStart, nextMonthStart);
     }
 }

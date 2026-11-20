@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 
 /**
  * 생활비 조회·등록·수정·삭제 요청을 받아 서비스에 전달한다.
@@ -83,5 +84,20 @@ public class ExpenseController {
             @PathVariable("id") Long id) {
         expenseService.deleteExpense(loginUser.getId(),id);
         return ApiResponse.<Void>success(null);
+    }
+
+    /**
+     * 선택한 월의 생활비를 조회한다.
+     * 예: GET /api/expenses/monthly/2026-11
+     * 사용자 ID는 서버의 로그인 정보에서 가져온다.
+     */
+    @GetMapping("/monthly/{month}")
+    public ApiResponse<List<ExpenseResponse>> getMonthlyExpenses(
+            @AuthenticationPrincipal LoginUser loginUser,
+            @PathVariable("month") String month
+    ) {
+        return ApiResponse.success(
+                expenseService.getMonthlyExpenses(loginUser.getId(), month)
+        );
     }
 }
