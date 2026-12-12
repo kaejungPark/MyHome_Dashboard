@@ -11,6 +11,7 @@ import com.myhome.common.validation.PageValidator;
 import com.myhome.common.util.PageUtils;
 import java.time.LocalDate;
 import java.util.List;
+import java.time.temporal.ChronoUnit;
 
 @Service
 public class ScheduleService {
@@ -136,6 +137,118 @@ public class ScheduleService {
 
         if (deletedRows != 1) {
             throw new IllegalStateException("일정 삭제 중 오류가 발생하였습니다.");
+        }
+    }
+
+    /**
+     * 매주 또는 매월 반복되는 일정을 종료일까지 생성한다.
+     * 각 회차는 독립된 일정으로 저장해 개별 수정·삭제가 가능하다.
+     * 한 건이라도 등록에 실패하면 전체 작업을 롤백한다.
+     */
+    @Transactional
+    public void createRepeatedSchedules(
+            Long userId,
+            ScheduleSaveRequest request,
+            String repeatType,
+            String repeatUntil
+    ) {
+        // 기존 일정과 동일하게 시작일과 마감일 순서를 검증한다.
+        DateValidator.validateDateRange(
+                request.startDate(),
+                request.dueDate(),
+                DATE_RANGE_MESSAGE
+        );
+
+        // 매주와 매월만 반복 등록 대상으로 허용한다.
+        if (!"WEEKLY".equals(repeatType)
+                && !"MONTHLY".equals(repeatType)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "반복 주기를 확인해 주세요."
+            );
+        }
+
+        // 종료일의 형식과 실제 존재하는 날짜인지 검증한다.
+        LocalDate endDate =
+                DateValidator.parseOptionalDate(repeatUntil);
+
+        if (endDate == null || endDate.isBefore(request.startDate())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "반복 종료일은 시작일보다 빠를 수 없습니다."
+            );
+        }
+
+        // 반복 일정은 각 회차를 미완료 상태로 등록한다.
+        if (Boolean.TRUE.equals(request.completed())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "반복 일정은 미완료 상태로 등록해 주세요."
+            );
+        }
+
+        // 여러 날에 걸친 일정은 기존 일정의 기간을 유지한다.
+        long duration = ChronoUnit.DAYS.between(
+                request.startDate(),
+                request.dueDate()
+        );
+
+        // 과도한 반복 등록을 방지한다.
+        final int maxCount = 100;
+
+        for (int index = 0; ; index++) {
+
+            // 최초 시작일을 기준으로 계산해 월말 날짜가 계속 밀리지 않도록 한다.
+            LocalDate nextStart = "WEEKLY".equals(repeatType)
+                    ? request.startDate().plusWeeks(index)
+                    : request.startDate().plusMonths(index);
+
+            // 반복 종료일 당일까지 시작하는 회차를 포함한다.
+            if (nextStart.isAfter(endDate)) {
+                break;
+            }
+
+            // 제한을 초과하면 앞에서 등록한 일정도 함께 롤백한다.
+            if (index >= maxCount) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "반복 일정은 최대 100건까지 등록할 수 있습니다."
+                );
+            }
+
+            // 최초 일정과 동일한 기간을 적용해 회차별 마감일을 계산한다.
+            LocalDate nextDue = nextStart.plusDays(duration);
+
+            if (nextDue.getYear() > 9999) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "반복 일정의 날짜 범위를 확인해 주세요."
+                );
+            }
+
+            // 제목·유형·금액·메모는 유지하고 날짜만 변경한다.
+            ScheduleSaveRequest repeatedRequest =
+                    new ScheduleSaveRequest(
+                            request.title(),
+                            request.scheduleType(),
+                            nextStart,
+                            nextDue,
+                            false,
+                            request.amount(),
+                            request.memo()
+                    );
+
+            // 기존 Mapper를 재사용해 일정 한 건을 등록한다.
+            int insertRow = scheduleMapper.insert(
+                    userId,
+                    repeatedRequest
+            );
+
+            if (insertRow != 1) {
+                throw new IllegalStateException(
+                        "반복 일정 등록 중 오류가 발생했습니다."
+                );
+            }
         }
     }
 }

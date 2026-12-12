@@ -73,4 +73,29 @@ public class ScheduleController {
 
         return ApiResponse.success(null);
     }
+
+    /**
+     * 로그인한 사용자의 반복 일정을 등록한다.
+     * 반복 주기와 종료일은 요청 파라미터로 받고,
+     * 일정의 기본 정보는 기존 등록 요청 객체를 재사용한다.
+     */
+    @PostMapping("/repeat")
+    public ResponseEntity<ApiResponse<Void>> createRepeatedSchedules(
+            @AuthenticationPrincipal LoginUser loginUser,
+            @Valid @RequestBody ScheduleSaveRequest request,
+            @RequestParam("repeatType") String repeatType,
+            @RequestParam("repeatUntil") String repeatUntil
+    ) {
+        // 로그인한 사용자의 ID를 기준으로 반복 일정을 생성한다.
+        scheduleService.createRepeatedSchedules(
+                loginUser.getId(),
+                request,
+                repeatType,
+                repeatUntil
+        );
+
+        // 모든 회차의 등록이 완료되면 201 Created를 반환한다.
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(null));
+    }
 }
